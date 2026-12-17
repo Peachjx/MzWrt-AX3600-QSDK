@@ -30,7 +30,7 @@ test -s "$VDSO_DIR/vdso.lds.S"
 # (with its NSS patches) in the local wlan-open feed; register it so AX3600
 # actually brings up APs without depending on unreachable Qualcomm git/firmware.
 grep -q '^src-link wlan_open ' feeds.conf.default || \
-  sed -i '1i src-link wlan_open qca/feeds/wlan-open' feeds.conf.default
+  sed -i '1i src-link wlan_open ../qca/feeds/wlan-open' feeds.conf.default
 
 ./scripts/feeds update -a
 ./scripts/feeds install -a
