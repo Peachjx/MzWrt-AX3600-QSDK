@@ -34,6 +34,8 @@ grep -q '^src-link wlan_open ' feeds.conf.default || \
 
 ./scripts/feeds update -a
 ./scripts/feeds install -a
+# Core mac80211 (19.07) has no ath11k; force QSDK's wlan-open version over it
+./scripts/feeds install -f -p wlan_open mac80211
 
 mkdir -p files
 cp -a "$PROJECT_DIR/overlay/." files/
