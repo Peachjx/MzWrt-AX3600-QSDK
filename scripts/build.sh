@@ -20,11 +20,15 @@ git rev-parse HEAD | tee "$PROJECT_DIR/source-commit.txt"
 patch --forward -p1 < "$PROJECT_DIR/patches/001-kernel-olddefconfig.patch"
 grep -q '\$(KERNEL_MAKE) olddefconfig' include/kernel-defaults.mk
 
-# FanFansfan/qsdk-5.4 is missing this source file although its ARM64 kernel
-# Makefile requires it. Restore the exact linker script from Linux v5.4.
+# FanFansfan/qsdk-5.4 ships an incomplete ARM64 vdso directory: its Makefile
+# builds note.o and sigreturn.o, but note.S/sigreturn.S/vdso.lds.S are absent,
+# so the kernel compile dies with "No rule to make target vdso/note.o".
+# Restore the generic Linux v5.4 sources for exactly those missing files.
 VDSO_DIR="qca/src/linux-5.4/arch/arm64/kernel/vdso"
-install -m 0644 "$PROJECT_DIR/kernel-files/arch/arm64/kernel/vdso/vdso.lds.S" "$VDSO_DIR/vdso.lds.S"
-test -s "$VDSO_DIR/vdso.lds.S"
+for vdso_file in note.S sigreturn.S vdso.lds.S; do
+  install -m 0644 "$PROJECT_DIR/kernel-files/arch/arm64/kernel/vdso/$vdso_file" "$VDSO_DIR/$vdso_file"
+  test -s "$VDSO_DIR/$vdso_file"
+done
 
 # MzWrt upstream config selects no WiFi driver at all. QSDK ships ath11k
 # (with its NSS patches) in the local wlan-open feed; register it so AX3600
