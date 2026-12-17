@@ -53,6 +53,13 @@ if ! grep -Eq '^CONFIG_TARGET_ipq807x(_generic)?_DEVICE_xiaomi_ax3600=y' .config
   exit 1
 fi
 
+echo "=== WLAN_DIAG: feed packages ==="
+./scripts/feeds list -r wlan_open 2>/dev/null | grep -i ath11k | head -20 || true
+echo "=== WLAN_DIAG: kconfig symbols ==="
+grep -i "PACKAGE_kmod-ath11k" tmp/.config-package.in 2>/dev/null | head -20 || true
+echo "=== WLAN_DIAG: config ==="
+grep -i "ath11k" .config 2>/dev/null | head -20 || true
+
 for package in luci-theme-argon python3 ipset kmod-ath11k wpad-basic; do
   grep -q "^CONFIG_PACKAGE_${package}=y" .config || {
     echo "$package was not selected" >&2
