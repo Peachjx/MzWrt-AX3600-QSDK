@@ -26,6 +26,8 @@ grep -Fq "CONFIG_PACKAGE_luci-theme-argon=y" "$ROOT/configs/ax3600.config"
 grep -Fq "CONFIG_PACKAGE_python3=y" "$ROOT/configs/ax3600.config"
 grep -Fq "CONFIG_PACKAGE_ipset=y" "$ROOT/configs/ax3600.config"
 grep -Fq "CONFIG_PACKAGE_iptables-mod-tproxy=y" "$ROOT/configs/ax3600.config"
+grep -Fq "CONFIG_PACKAGE_kmod-ath11k=y" "$ROOT/configs/ax3600.config"
+grep -Fq "CONFIG_PACKAGE_wpad-basic=y" "$ROOT/configs/ax3600.config"
 
 if grep -Eq '^CONFIG_PACKAGE_luci-app-passwall2?=y' "$ROOT/configs/ax3600.config"; then
   echo "PassWall must not be enabled" >&2

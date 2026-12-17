@@ -26,6 +26,12 @@ VDSO_DIR="qca/src/linux-5.4/arch/arm64/kernel/vdso"
 install -m 0644 "$PROJECT_DIR/kernel-files/arch/arm64/kernel/vdso/vdso.lds.S" "$VDSO_DIR/vdso.lds.S"
 test -s "$VDSO_DIR/vdso.lds.S"
 
+# MzWrt upstream config selects no WiFi driver at all. QSDK ships ath11k
+# (with its NSS patches) in the local wlan-open feed; register it so AX3600
+# actually brings up APs without depending on unreachable Qualcomm git/firmware.
+grep -q '^src-link wlan_open ' feeds.conf.default || \
+  echo 'src-link wlan_open qca/feeds/wlan-open' >> feeds.conf.default
+
 ./scripts/feeds update -a
 ./scripts/feeds install -a
 
@@ -47,7 +53,7 @@ if ! grep -Eq '^CONFIG_TARGET_ipq807x(_generic)?_DEVICE_xiaomi_ax3600=y' .config
   exit 1
 fi
 
-for package in luci-theme-argon python3 ipset; do
+for package in luci-theme-argon python3 ipset kmod-ath11k wpad-basic; do
   grep -q "^CONFIG_PACKAGE_${package}=y" .config || {
     echo "$package was not selected" >&2
     exit 1
