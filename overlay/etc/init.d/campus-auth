@@ -1,0 +1,67 @@
+#!/bin/sh /etc/rc.common
+# campus-auth init script
+# - installs the keepalive cron monitor
+# - registers a firewall include that re-applies anti-detection rules after fw4 reload
+# - handles Flow Offload disable (requires a firewall restart to take effect)
+
+START=99
+STOP=10
+USE_PROCD=1
+
+register_firewall_include() {
+	if ! uci -q get firewall.campus_auth >/dev/null 2>&1; then
+		uci -q set firewall.campus_auth=include
+		uci -q set firewall.campus_auth.path=/etc/firewall.campus-auth
+		uci -q set firewall.campus_auth.type=script
+		uci -q set firewall.campus_auth.reload=1
+		uci commit firewall
+	fi
+}
+
+apply_offload() {
+	local off=$(uci -q get campus_auth.antishare.disable_offload 2>/dev/null)
+	if [ "$off" = "1" ]; then
+		uci -q set firewall.@defaults[0].flow_offloading=0
+		uci -q set firewall.@defaults[0].flow_offloading_hw=0
+		uci commit firewall
+	fi
+}
+
+apply_macrand_boot() {
+	local en mode
+	en=$(uci -q get campus_auth.macrand.enabled 2>/dev/null)
+	mode=$(uci -q get campus_auth.macrand.mode 2>/dev/null)
+	# Randomize the WAN MAC at boot when enabled. `macrand.sh boot` reuses the
+	# persisted MAC (stable identity across reboots) when persist=1. In `onfail`
+	# mode the monitor calls `macrand.sh randomize` (always a NEW MAC) on each
+	# detected ban, so a fresh identity is used both at reboot and on ban.
+	if [ "$en" = "1" ] && { [ "$mode" = "boot" ] || [ "$mode" = "onfail" ]; }; then
+		/usr/libexec/campus-auth/macrand.sh boot
+	fi
+}
+
+start_service() {
+	register_firewall_include
+	/usr/libexec/campus-auth/install_cron.sh
+	# Rotate WAN MAC before bringing up the uplink, if configured.
+	apply_macrand_boot
+	# Apply anti-detection rules now; the firewall include will also re-apply them
+	# after the next fw4 reload.
+	/usr/libexec/campus-auth/antishare.sh apply
+}
+
+stop_service() {
+	/usr/libexec/campus-auth/antishare.sh remove
+	rm -f /etc/cron.d/campus-auth
+}
+
+reload_service() {
+	apply_offload
+	# Restarting firewall re-runs the include which re-applies antishare rules.
+	/etc/init.d/firewall restart >/dev/null 2>&1
+	/usr/libexec/campus-auth/antishare.sh apply
+}
+
+service_triggers() {
+	procd_add_reload_trigger campus_auth
+}

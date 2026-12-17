@@ -1,0 +1,63 @@
+#!/bin/sh
+# /etc/firewall.campus-auth
+# Firewall include: re-applies anti-detection + transparent-proxy rules after
+# every fw4 reload. Registered via UCI (firewall.campus_auth, type='script')
+# by /etc/init.d/campus-auth. fw4 runs type='script' includes on every reload,
+# so no fw3-style 'reload' option is needed (and would only warn).
+#
+# Order matters:
+#   1) antishare.sh apply      -> IP/TTL/UA/MSS/flash anti-detection
+#   2) http2https_setup.sh     -> rebuild HTTP2HTTPS chain (which RETURNS
+#                                172.16.0.0/12 so the HTTP-only campus ePortal
+#                                is never upgraded to HTTPS) + re-pin jump
+#   3) explicit ePortal RETURN -> pinned at TOP of PREROUTING so LAN devices
+#                                reach http://172.16.4.77 directly for manual
+#                                auth, bypassing BOTH http2https (:1088) and
+#                                ua3f (:1080). Authoritative; survives reloads.
+#   4) mitm_setup.sh rules     -> (re)install 443->ua3f REDIRECT + QUIC block
+#                                when HTTPS MitM is enabled (idempotent).
+
+/usr/libexec/campus-auth/antishare.sh apply
+
+# Transparent HTTP->HTTPS upgrader (anti sharecnt.asia detection).
+# Rebuilds the HTTP2HTTPS chain (already returns 172.16.0.0/12) and re-pins
+# its PREROUTING jump above UA3F's REDIRECT-to-1080 rule.
+# DISABLED-20261115 (80->307 broke HTTP downloads): /usr/libexec/campus-auth/http2https_setup.sh
+
+# Hard bypass for the campus ePortal / management subnet (172.16.0.0/12):
+# LAN devices must reach the HTTP-only portal directly for manual auth.
+# Loop-delete any prior instance, then insert at the TOP of PREROUTING so it is
+# authoritative and idempotent across reloads (sits above the HTTP2HTTPS jump
+# + UA3F). Loop-delete guarantees no duplicates accumulate over many reloads.
+while iptables -t nat -C PREROUTING -d 172.16.0.0/12 -p tcp --dport 80 -j RETURN 2>/dev/null; do
+  iptables -t nat -D PREROUTING -d 172.16.0.0/12 -p tcp --dport 80 -j RETURN 2>/dev/null
+done
+iptables -t nat -I PREROUTING 1 -d 172.16.0.0/12 -p tcp --dport 80 -j RETURN
+
+# HTTPS MitM (ua3f 443): install/remove transparent 443 interception + QUIC
+# block depending on campus_auth.mitm.enabled. Idempotent; safe on every reload.
+/usr/libexec/campus-auth/mitm_setup.sh rules
+
+# Optional CA-download portal: when campus_auth.mitm.cert_portal == 1 (and MitM
+# enabled), redirect LAN port-80 of CA-less devices to the local landing page.
+# Idempotent; safe on every reload. Reads its own option, so toggling it off +
+# a reload cleans the rules up automatically.
+/usr/libexec/campus-auth/cert_portal.sh rules
+
+# Keep credential / private-key files root-only across uci rewrites (uci commit
+# otherwise resets them to 0644). Runs on every fw4 reload as a safety net.
+chmod 600 /etc/config/campus_auth /etc/config/ua3f /etc/ua3f/mitm-ca.p12 /etc/ua3f/mitm-ca-pub.p12 2>/dev/null
+
+# [2026-12-09] nftables-native 补完 antishare 在新内核失效的功能（TTL/NTP/pkttype）
+command -v nft >/dev/null 2>&1 && /usr/sbin/nft -f /usr/libexec/campus-auth/campus_antishare_nft.nft 2>/dev/null
+
+# [2026-12-09] removed early exit: was blocking uasync_force below (UA 退化为 GLOBAL)
+
+# Re-apply per-egress UA rules AFTER antishare.sh apply: that script forces
+# ua3f.main.rewrite_mode=GLOBAL and overwrites header_rewrite on every boot,
+# fw4 reload and LuCI 'save & apply'. Idempotent: no-op when already RULE.
+if [ "$(uci -q get campus_auth.multidial.ua_sync 2>/dev/null)" = "1" ]; then
+  /usr/libexec/campus-auth/multidial.sh uasync_force
+fi
+
+exit 0

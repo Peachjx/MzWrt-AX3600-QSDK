@@ -1,0 +1,18 @@
+#!/bin/sh /etc/rc.common
+# Keeps the link-aggregation dataplane alive and self-healing.
+# The engine itself is stateless: it re-derives everything from
+# /etc/campus_auth/aggregation.json on every pass (every 15s), so a ua3f
+# restart or an nft table rebuild is repaired within one tick.
+
+START=98
+STOP=10
+USE_PROCD=1
+
+start_service() {
+	procd_open_instance
+	procd_set_param command /usr/libexec/campus-auth/agg_apply.sh daemon
+	procd_set_param respawn 3600 5 0
+	procd_set_param stdout 0
+	procd_set_param stderr 0
+	procd_close_instance
+}

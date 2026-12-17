@@ -1,0 +1,44 @@
+#!/bin/sh
+# QSDK 5.4 adaptation - first-boot restore (runs once on overlay init)
+[ -f /etc/config/campus_auth ] || exit 0
+logger -t qsdk-restore "QSDK 5.4 campus/UA3F restore start"
+
+# root password
+(echo "Ljx83866677"; sleep 1; echo "Ljx83866677") | passwd root >/dev/null 2>&1
+
+# LAN address: keep current 192.168.1.1 so existing access method still works
+uci -q set network.lan.ipaddr='192.168.1.1'
+uci -q set network.lan.netmask='255.255.255.0'
+uci -q commit network
+
+# LuCI / Argon
+uci -q set luci.main.lang='zh_cn'
+uci -q set luci.main.mediaurlbase='/luci-static/argon'
+uci -q commit luci
+
+# firewall include (fw3: no type=script / reload option)
+uci -q delete firewall.campus_auth
+uci -q set firewall.campus_auth=include
+uci -q set firewall.campus_auth.path='/etc/firewall.campus-auth'
+uci -q commit firewall
+
+# enable services
+for s in campus-auth campus-auth-api campus-auth-dpi campus-multidial ua3f; do
+    [ -f "/etc/init.d/$s" ] && /etc/init.d/$s enable >/dev/null 2>&1
+done
+
+# periodic self-heal (multidial tick already installs its own cron; add safety)
+grep -q 'campus-auth/multidial.sh tick' /etc/crontabs/root 2>/dev/null || \\
+    echo '*/1 * * * * /usr/libexec/campus-auth/multidial.sh tick >/dev/null 2>&1' >> /etc/crontabs/root
+/etc/init.d/cron enable >/dev/null 2>&1
+/etc/init.d/cron restart >/dev/null 2>&1
+
+# ipset prerequisites for dpi_bypass shim
+ipset create UA3F_CAMPUS_BYPASS hash:net -exist 2>/dev/null
+ipset create resolved hash:ip timeout 3600 -exist 2>/dev/null
+ipset create dead_nodes hash:ip timeout 3600 -exist 2>/dev/null
+
+# do NOT start network services here; rc.d does it after network is up
+rm -f /etc/uci-defaults/99-qsdk-restore
+logger -t qsdk-restore "QSDK 5.4 campus/UA3F restore done"
+exit 0

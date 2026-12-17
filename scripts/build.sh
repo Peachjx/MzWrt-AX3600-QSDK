@@ -47,7 +47,7 @@ if ! grep -Eq '^CONFIG_TARGET_ipq807x(_generic)?_DEVICE_xiaomi_ax3600=y' .config
   exit 1
 fi
 
-for package in luci-app-openclash luci-theme-argon; do
+for package in luci-theme-argon python3 ipset; do
   grep -q "^CONFIG_PACKAGE_${package}=y" .config || {
     echo "$package was not selected" >&2
     exit 1
@@ -98,7 +98,8 @@ if grep -Ei '(^|[[:space:]])luci-app-passwall2?([[:space:]]|$)' "$OUTPUT_DIR/pac
   exit 1
 fi
 
-grep -Ei 'luci-app-openclash' "$OUTPUT_DIR/packages.manifest"
+grep -Ei 'python3' "$OUTPUT_DIR/packages.manifest"
+grep -Ei 'ipset' "$OUTPUT_DIR/packages.manifest"
 grep -Ei 'luci-theme-argon' "$OUTPUT_DIR/packages.manifest"
 
 (

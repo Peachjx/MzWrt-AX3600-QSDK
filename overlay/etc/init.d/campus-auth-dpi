@@ -1,0 +1,29 @@
+#!/bin/sh /etc/rc.common
+# /etc/init.d/campus-auth-dpi
+#
+# DPI bypass 守护进程
+#   - 周期性把 UA3F bypass 规则写回 inet UA3F 表（UA3F 重启后自愈）
+#   - 周期性探测受干扰站点节点，维护 dnsmasq 固定解析
+
+START=100
+STOP=10
+USE_PROCD=1
+
+start_service() {
+	procd_open_instance campus-auth-dpi
+	procd_set_param command /usr/libexec/campus-auth/dpi_bypass.sh daemon
+	procd_set_param respawn 3600 5 5
+	procd_set_param stdout 1
+	procd_set_param stderr 1
+	procd_set_param pidfile /var/run/campus-auth-dpi.pid
+	procd_close_instance
+}
+
+reload_service() {
+	stop
+	start
+}
+
+service_triggers() {
+	procd_add_reload_trigger campus_auth
+}
