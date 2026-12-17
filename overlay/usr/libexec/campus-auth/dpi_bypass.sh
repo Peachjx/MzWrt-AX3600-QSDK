@@ -56,14 +56,14 @@
 # ipset + iptables so the logic stays byte-for-byte compatible.
 nft() {
     [ "$#" -ge 2 ] || return 1
+    eval "_last=\${$#}"
+    eval "_prev=\${$(($#-1))}"
     case "$1" in
         list)
             case "$2" in
                 table|chain) return 0 ;;
                 set)
-                    _s="$4"
-                    [ "$#" -ge 4 ] || _s="$3"
-                    ipset list -n "$_s" >/dev/null 2>&1
+                    ipset list -n "$_last" >/dev/null 2>&1
                     return $?
                     ;;
             esac
@@ -73,16 +73,14 @@ nft() {
                 table) return 0 ;;
                 chain) return 0 ;;
                 set)
-                    _s="$4"
-                    [ -n "$_s" ] || _s="$3"
-                    case "$_s" in
-                        UA3F_CAMPUS_BYPASS) ipset create "$_s" hash:net -exist ;;
-                        *) ipset create "$_s" hash:ip timeout 3600 -exist ;;
+                    case "$_prev" in
+                        UA3F_CAMPUS_BYPASS) ipset create "$_prev" hash:net -exist ;;
+                        *) ipset create "$_prev" hash:ip timeout 3600 -exist ;;
                     esac
                     return $?
                     ;;
                 element)
-                    _s="$4"; _v="$5"
+                    _s="$_prev"; _v="$_last"
                     _v=$(printf '%s' "$_v" | tr -d '{}' | tr -d '"' | tr -d "'" | tr -d ' ')
                     [ -n "$_v" ] || return 1
                     case "$_s" in
@@ -98,7 +96,7 @@ nft() {
             case "$2" in
                 table|chain) return 0 ;;
                 element)
-                    _s="$4"; _v="$5"
+                    _s="$_prev"; _v="$_last"
                     _v=$(printf '%s' "$_v" | tr -d '{}' | tr -d '"' | tr -d "'" | tr -d ' ')
                     ipset del "$_s" "$_v" 2>/dev/null
                     return $?
