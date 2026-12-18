@@ -36,6 +36,16 @@ done
 grep -q '^src-link wlan_open ' feeds.conf.default || \
   sed -i '1i src-link wlan_open ../qca/feeds/wlan-open' feeds.conf.default
 
+# source.codeaurora.org was retired on 2023-03-31. The QSDK ath.git tree
+# (including backports kernel commit b157d2276) was migrated verbatim to
+# git.codelinaro.org/clo/qsdk; the backports generator tree lives on
+# git.kernel.org. Rewrite the dead URL so the ath11k backports tarball can be
+# generated instead of failing at "git clone .../kvalo/ath.git".
+ATH_MK="qca/feeds/wlan-open/mac80211/Makefile"
+sed -i 's|https://source.codeaurora.org/quic/qsdk/kvalo/ath.git|https://git.codelinaro.org/clo/qsdk/kvalo/ath.git|g' "$ATH_MK"
+sed -i 's|git://git.kernel.org/pub/scm/linux/kernel/git/backports/backports.git|https://git.kernel.org/pub/scm/linux/kernel/git/backports/backports.git|g' "$ATH_MK"
+grep -q 'git.codelinaro.org/clo/qsdk/kvalo/ath.git' "$ATH_MK"
+
 ./scripts/feeds update -a
 ./scripts/feeds install -a
 # Core mac80211 (19.07) has no ath11k; force QSDK's wlan-open version over it
