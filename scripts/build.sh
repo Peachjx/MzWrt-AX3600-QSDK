@@ -46,23 +46,16 @@ sed -i 's|https://source.codeaurora.org/quic/qsdk/kvalo/ath.git|https://git.code
 sed -i 's|git://git.kernel.org/pub/scm/linux/kernel/git/backports/backports.git|https://git.kernel.org/pub/scm/linux/kernel/git/backports/backports.git|g' "$ATH_MK"
 grep -q 'git.codelinaro.org/clo/qsdk/kvalo/ath.git' "$ATH_MK"
 
-# The backports generator first clones CONFIG_EXTERNAL_KERNEL_TREE, which QSDK
-# points at the in-tree qca/src/linux-5.4. FanFansfan ships that directory as
-# plain files (no .git), so "git clone <that path>" fails before the network
-# source is ever used. Turn it into a local git repo so FastCloneKernel works.
-KERNEL_SRC="qca/src/linux-5.4"
-if [ ! -d "$KERNEL_SRC/.git" ]; then
-  git -C "$KERNEL_SRC" init -q
-  git -C "$KERNEL_SRC" config user.email build@localhost
-  git -C "$KERNEL_SRC" config user.name build
-  git -C "$KERNEL_SRC" add -A
-  git -C "$KERNEL_SRC" commit -q -m "local snapshot for ath backports generator"
-fi
-test -d "$KERNEL_SRC/.git"
-# The generator checks out PKG_KERNEL_VERSION (b157d2276) in that clone; tag
-# the local HEAD with the expected SHA-ish ref won't work, so patch the
-# Makefile to skip the checkout/reverts when using the local snapshot.
-sed -i 's|git checkout $(PKG_KERNEL_VERSION) && \\|git checkout $(PKG_KERNEL_VERSION) 2>/dev/null || true; \\|' "$ATH_MK"
+# FastCloneKernel resolves _LINUX_SRC from CONFIG_EXTERNAL_KERNEL_TREE, which
+# QSDK's ipq807x target defaults to the in-tree qca/src/linux-5.4. That dir is
+# shipped as plain files (no .git), so the generator's local clone fails before
+# the (now rewritten) network URL is ever used. Force the generator to clone
+# the codelinaro mirror directly: it carries the full history, so the pinned
+# b157d2276 checkout and the follow-up reverts all succeed.
+ATH_MIRROR='https://git.codelinaro.org/clo/qsdk/kvalo/ath.git'
+sed -i "s#git clone \$(_LINUX_SRC) \$(2)#git clone $ATH_MIRROR \$(2)#g" "$ATH_MK"
+sed -i "s#git clone \$(1) \$(2)#git clone $ATH_MIRROR \$(2)#g" "$ATH_MK"
+grep -q "git clone $ATH_MIRROR" "$ATH_MK"
 
 ./scripts/feeds update -a
 ./scripts/feeds install -a
