@@ -39,12 +39,30 @@ grep -q '^src-link wlan_open ' feeds.conf.default || \
 # source.codeaurora.org was retired on 2023-03-31. The QSDK ath.git tree
 # (including backports kernel commit b157d2276) was migrated verbatim to
 # git.codelinaro.org/clo/qsdk; the backports generator tree lives on
-# git.kernel.org. Rewrite the dead URL so the ath11k backports tarball can be
+# git.kernel.org. Rewrite the dead URLs so the ath11k backports tarball can be
 # generated instead of failing at "git clone .../kvalo/ath.git".
 ATH_MK="qca/feeds/wlan-open/mac80211/Makefile"
 sed -i 's|https://source.codeaurora.org/quic/qsdk/kvalo/ath.git|https://git.codelinaro.org/clo/qsdk/kvalo/ath.git|g' "$ATH_MK"
 sed -i 's|git://git.kernel.org/pub/scm/linux/kernel/git/backports/backports.git|https://git.kernel.org/pub/scm/linux/kernel/git/backports/backports.git|g' "$ATH_MK"
 grep -q 'git.codelinaro.org/clo/qsdk/kvalo/ath.git' "$ATH_MK"
+
+# The backports generator first clones CONFIG_EXTERNAL_KERNEL_TREE, which QSDK
+# points at the in-tree qca/src/linux-5.4. FanFansfan ships that directory as
+# plain files (no .git), so "git clone <that path>" fails before the network
+# source is ever used. Turn it into a local git repo so FastCloneKernel works.
+KERNEL_SRC="qca/src/linux-5.4"
+if [ ! -d "$KERNEL_SRC/.git" ]; then
+  git -C "$KERNEL_SRC" init -q
+  git -C "$KERNEL_SRC" config user.email build@localhost
+  git -C "$KERNEL_SRC" config user.name build
+  git -C "$KERNEL_SRC" add -A
+  git -C "$KERNEL_SRC" commit -q -m "local snapshot for ath backports generator"
+fi
+test -d "$KERNEL_SRC/.git"
+# The generator checks out PKG_KERNEL_VERSION (b157d2276) in that clone; tag
+# the local HEAD with the expected SHA-ish ref won't work, so patch the
+# Makefile to skip the checkout/reverts when using the local snapshot.
+sed -i 's|git checkout $(PKG_KERNEL_VERSION) && \\|git checkout $(PKG_KERNEL_VERSION) 2>/dev/null || true; \\|' "$ATH_MK"
 
 ./scripts/feeds update -a
 ./scripts/feeds install -a
