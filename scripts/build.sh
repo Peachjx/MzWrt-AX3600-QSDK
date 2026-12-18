@@ -14,6 +14,12 @@ fi
 cd "$QSDK_DIR"
 git rev-parse HEAD | tee "$PROJECT_DIR/source-commit.txt"
 
+# The ath11k backports generator runs a series of `git revert` commands in a
+# throwaway clone. The CI container has no git identity, so those reverts die
+# with "unable to auto-detect email address". Set a local identity up front.
+git config --global user.email "builder@localhost"
+git config --global user.name "QSDK Builder"
+
 # QSDK's legacy kernel fragments omit newer symbols. Resolve them with
 # olddefconfig during the normal kernel configure stage, after the AArch64
 # cross-compiler has been built and added to PATH.
